@@ -29,5 +29,5 @@ spring:
               - user:email
 
 app:
-  frontend-origin: ${FRONTEND_ORIGIN:http://localhost:8081}
-  frontend-success-url: ${FRONTEND_SUCCESS_URL:http://localhost:8081/login/success}
+  frontend-origin: ${FRONTEND_ORIGIN:https://study-buddy-63f0.onrender.com}
+  frontend-success-url: ${FRONTEND_SUCCESS_URL:https://study-buddy-63f0.onrender.com/login/success}
