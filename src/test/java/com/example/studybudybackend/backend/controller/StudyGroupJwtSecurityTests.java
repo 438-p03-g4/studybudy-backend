@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest(properties = {
+        "app.security.group-jwt.enabled=true",
         "spring.datasource.url=jdbc:h2:mem:group-jwt-security;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
@@ -76,6 +77,7 @@ class StudyGroupJwtSecurityTests {
                         "JWT Test Student"
                 )
         );
+
         userId = user.getId();
     }
 
@@ -105,6 +107,7 @@ class StudyGroupJwtSecurityTests {
         assertEquals(1, groups.size());
 
         var group = groups.getFirst();
+
         var owners = membershipRepository.findAll()
                 .stream()
                 .filter(membership ->
