@@ -53,7 +53,10 @@ public class SecurityConfig {
             @Value("${app.frontend-origin}") String frontendOrigin
     ) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(frontendOrigin));
+        config.setAllowedOrigins(List.of(
+                frontendOrigin,
+                "http://localhost:8081"
+        ));
         config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
         config.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-XSRF-TOKEN"));
         config.setAllowCredentials(true);
