@@ -115,7 +115,8 @@ public class StudyGroupController {
                 group.getName(),
                 group.getCourse(),
                 group.getIconUrl(),
-                group.getDescription()
+                group.getDescription(),
+                null
         );
     }
 
@@ -139,7 +140,8 @@ public class StudyGroupController {
             String name,
             String course,
             String iconUrl,
-            String description
+            String description,
+            Long ownerId
     ) {
     }
 }
