@@ -25,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 @RestController
 @RequestMapping("/groups")
@@ -73,24 +74,9 @@ public class StudyGroupController {
     @Transactional
     public ResponseEntity<StudyGroupSummary> createGroup(
             @Valid @RequestBody CreateGroupRequest request,
-            @AuthenticationPrincipal OAuth2User principal
+            @AuthenticationPrincipal Object principal
     ) {
-        String email = principal == null
-                ? null
-                : principal.getAttribute("email");
-
-        if (email == null || email.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "The authenticated user email is missing."
-            );
-        }
-
-        User creator = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED,
-                        "The authenticated user could not be found."
-                ));
+        User creator = resolveCreator(principal);
 
         StudyGroup group = new StudyGroup(
                 request.name().trim(),
@@ -108,7 +94,48 @@ public class StudyGroupController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(toSummary(savedGroup));
     }
+    private User resolveCreator(Object principal) {
+        if (principal instanceof Jwt jwt) {
+            long userId;
 
+            try {
+                userId = Long.parseLong(jwt.getSubject());
+
+                if (userId <= 0) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException exception) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "The token subject must identify a local user."
+                );
+            }
+
+            return userRepository.findById(userId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.UNAUTHORIZED,
+                            "The authenticated user could not be found."
+                    ));
+        }
+
+        // Temporary compatibility with the existing OAuth2 login.
+        if (principal instanceof OAuth2User oauthUser) {
+            String email = oauthUser.getAttribute("email");
+
+            if (email != null && !email.isBlank()) {
+                return userRepository.findByEmailIgnoreCase(email)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.UNAUTHORIZED,
+                                "The authenticated user could not be found."
+                        ));
+            }
+        }
+
+        throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Authentication is required."
+        );
+    }
     private StudyGroupSummary toSummary(StudyGroup group) {
         return new StudyGroupSummary(
                 group.getId(),

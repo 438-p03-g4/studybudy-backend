@@ -5,8 +5,16 @@ info:
   version: 0.1.0
   description: |
     API contract for study group search (PRD-7) and creation (PRD-6).
-    Authentication currently uses the existing OAuth2 login session.
-    StudyBuddy bearer JWT integration is tracked separately in issue #19.
+
+    POST /groups documents the JWT-enabled mode:
+    app.security.group-jwt.enabled=true.
+
+    This mode requires a configured StudyBuddy JwtDecoder.
+    The decoder must validate the signature, issuer, audience and
+    token timestamps using the shared authentication configuration.
+
+    Without this setting, the existing OAuth2 session configuration
+    remains active. Other endpoints retain their existing authentication.
 
 tags:
   - name: Groups
@@ -19,6 +27,8 @@ paths:
       operationId: searchGroupsByCourse
       summary: Find study groups
       description: |
+        Uses the existing OAuth2 session authentication.
+
         With a non-blank query, searches group names and course values
         case-insensitively using partial-text matching.
         Otherwise, a non-blank course applies the exact-course filter.
@@ -32,6 +42,7 @@ paths:
           schema:
             type: string
           example: backend
+
         - name: course
           in: query
           required: false
@@ -41,6 +52,7 @@ paths:
           schema:
             type: string
           example: CST438
+
       responses:
         '200':
           description: Matching groups, or an empty array.
@@ -67,13 +79,22 @@ paths:
       operationId: createStudyGroup
       summary: Create a study group
       description: |
-        Requires an authenticated OAuth2 user whose email matches
-        an existing StudyBuddy user.
-        Creates the group and an OWNER membership for its creator
+        In JWT-enabled mode, requires a valid StudyBuddy bearer JWT.
+        Login session cookies do not authenticate this operation.
+
+        The JWT subject (sub) must contain the positive numeric ID
+        of an existing local StudyBuddy user.
+
+        Creates the group and its creator's OWNER membership
         in one transaction.
+
         Surrounding whitespace is trimmed before saving.
         Blank optional fields are stored as null.
-        Bearer JWT authentication will follow in issue #19.
+
+        Authentication failures do not create groups or memberships.
+      security:
+        - bearerAuth: []
+
       requestBody:
         required: true
         content:
@@ -84,9 +105,10 @@ paths:
               name: CST438 Study Group
               course: CST438
               description: Weekly backend study sessions.
+
       responses:
         '201':
-          description: Group and owner membership created.
+          description: Group and OWNER membership created.
           content:
             application/json:
               schema:
@@ -97,22 +119,50 @@ paths:
                 course: CST438
                 iconUrl: null
                 description: Weekly backend study sessions.
+
         '400':
           description: |
-            Missing request body, malformed JSON, missing or blank
-            required fields, or values exceeding their length limits.
+            Authenticated request with a missing body, malformed JSON,
+            missing or blank required fields, or oversized values.
+            No group or membership is created.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+
         '401':
           description: |
-            The authenticated user email is missing or does not
-            match an existing StudyBuddy user.
-            Unauthenticated requests may also be intercepted by
-            the current OAuth2 security configuration.
+            Missing, malformed, expired or otherwise invalid bearer token.
+            This includes invalid signatures and issuer/audience values
+            rejected by the configured JWT decoder.
+
+            Also returned when the JWT subject is not a positive numeric
+            user ID or the local user does not exist.
+
+            No group or membership is created.
+            JWT authentication failures do not redirect to a login page.
+            No specific response body format is guaranteed.
+          headers:
+            WWW-Authenticate:
+              description: |
+                Bearer challenge for authentication failures rejected
+                by the security filter. May be absent for local-user
+                lookup failures returned by the controller.
+              schema:
+                type: string
+              example: Bearer
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        StudyBuddy-issued JWT passed in the Authorization header.
+        The subject identifies an existing local user by numeric ID.
+        Used by POST /groups when JWT mode is enabled.
+
   schemas:
     CreateStudyGroupRequest:
       type: object
@@ -127,17 +177,20 @@ components:
           maxLength: 120
           pattern: '\S'
           example: CST438 Study Group
+
         course:
           type: string
           minLength: 1
           maxLength: 40
           pattern: '\S'
           example: CST438
+
         iconUrl:
           type: string
           nullable: true
           maxLength: 500
           description: Optional group icon URL.
+
         description:
           type: string
           nullable: true
@@ -154,16 +207,20 @@ components:
           format: int64
           minimum: 1
           example: 1
+
         name:
           type: string
           example: CST438 Study Group
+
         course:
           type: string
           example: CST438
+
         iconUrl:
           type: string
           nullable: true
           maxLength: 500
+
         description:
           type: string
           nullable: true
@@ -178,16 +235,20 @@ components:
           type: string
           format: uri-reference
           example: about:blank
+
         title:
           type: string
           example: Bad Request
+
         status:
           type: integer
           minimum: 400
           maximum: 599
           example: 400
+
         detail:
           type: string
+
         instance:
           type: string
           format: uri-reference
