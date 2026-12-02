@@ -14,4 +14,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
     List<Membership> findAllByStudyGroup_IdOrderByJoinedAtAsc(Long studyGroupId);
 
     boolean existsByUser_IdAndStudyGroup_Id(Long userId, Long studyGroupId);
+
+    java.util.Optional<Membership> findByUser_IdAndStudyGroup_Id(Long userId, Long studyGroupId);
 }

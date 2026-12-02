@@ -16,7 +16,10 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -45,6 +48,7 @@ public class StudyGroupForumController {
     }
 
     @GetMapping("/mine")
+    @Transactional(readOnly = true)
     public List<StudyGroupController.StudyGroupSummary> myGroups(
             @AuthenticationPrincipal OAuth2User principal
     ) {
@@ -52,12 +56,13 @@ public class StudyGroupForumController {
         return membershipRepository.findAllByUser_IdOrderByJoinedAtDesc(user.getId()).stream()
                 .map(Membership::getStudyGroup)
                 .map(group -> new StudyGroupController.StudyGroupSummary(
-                        group.getId(), group.getName(), group.getCourse(), group.getIconUrl(), group.getDescription()
+                        group.getId(), group.getName(), group.getCourse(), group.getIconUrl(), group.getDescription(), ownerId(group)
                 ))
                 .toList();
     }
 
     @GetMapping("/{groupId}/forum")
+    @Transactional(readOnly = true)
     public ForumResponse forum(
             @PathVariable Long groupId,
             @AuthenticationPrincipal OAuth2User principal
@@ -69,7 +74,8 @@ public class StudyGroupForumController {
         List<ForumMember> members = membershipRepository.findAllByStudyGroup_IdOrderByJoinedAtAsc(groupId).stream()
                 .map(membership -> new ForumMember(
                         membership.getUser().getId(),
-                        membership.getUser().getDisplayName()
+                        membership.getUser().getDisplayName(),
+                        "OWNER".equals(membership.getRole())
                 ))
                 .toList();
         List<ForumMessage> messages = messageRepository.findAllByStudyGroup_IdOrderByCreatedAtAsc(groupId).stream()
@@ -83,10 +89,60 @@ public class StudyGroupForumController {
                 .toList();
 
         return new ForumResponse(
-                new ForumGroup(group.getId(), group.getName(), group.getCourse(), group.getDescription()),
+                new ForumGroup(group.getId(), group.getName(), group.getCourse(), group.getDescription(), ownerId(group)),
                 members,
-                messages
+                messages,
+                user.getId()
         );
+    }
+
+    @DeleteMapping("/{groupId}/members/me")
+    @Transactional
+    public void leaveGroup(
+            @PathVariable Long groupId,
+            @AuthenticationPrincipal OAuth2User principal
+    ) {
+        User user = authenticatedUser(principal);
+        findGroup(groupId);
+        Membership membership = membershipFor(user, groupId);
+        if ("OWNER".equals(membership.getRole())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Transfer ownership before leaving the study group."
+            );
+        }
+        membershipRepository.delete(membership);
+    }
+
+    @PatchMapping("/{groupId}/owner")
+    @Transactional
+    public OwnershipTransferResponse transferOwnership(
+            @PathVariable Long groupId,
+            @Valid @RequestBody TransferOwnershipRequest request,
+            @AuthenticationPrincipal OAuth2User principal
+    ) {
+        User user = authenticatedUser(principal);
+        findGroup(groupId);
+        Membership currentMembership = membershipFor(user, groupId);
+        if (!"OWNER".equals(currentMembership.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the group owner can transfer ownership.");
+        }
+
+        Membership newOwnerMembership = membershipRepository
+                .findByUser_IdAndStudyGroup_Id(request.newOwnerId(), groupId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "The new owner must already be a member of the study group."
+                ));
+        if (newOwnerMembership.getUser().getId().equals(user.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected member is already the owner.");
+        }
+
+        currentMembership.setRole("MEMBER");
+        newOwnerMembership.setRole("OWNER");
+        membershipRepository.save(currentMembership);
+        membershipRepository.save(newOwnerMembership);
+        return new OwnershipTransferResponse(groupId, newOwnerMembership.getUser().getId());
     }
 
     @PostMapping("/{groupId}/messages")
@@ -126,9 +182,27 @@ public class StudyGroupForumController {
         }
     }
 
+    private Membership membershipFor(User user, Long groupId) {
+        return membershipRepository.findByUser_IdAndStudyGroup_Id(user.getId(), groupId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "You must be a member of this study group."
+                ));
+    }
+
+    private Long ownerId(StudyGroup group) {
+        return group.getMemberships().stream()
+                .filter(membership -> "OWNER".equals(membership.getRole()))
+                .map(membership -> membership.getUser().getId())
+                .findFirst()
+                .orElse(null);
+    }
+
     public record CreateMessageRequest(@NotBlank @Size(max = 4000) String content) {}
-    public record ForumGroup(Long id, String name, String course, String description) {}
-    public record ForumMember(Long id, String displayName) {}
+    public record ForumGroup(Long id, String name, String course, String description, Long ownerId) {}
+    public record ForumMember(Long id, String displayName, boolean owner) {}
     public record ForumMessage(Long id, String content, Long authorId, String authorName, Instant createdAt) {}
-    public record ForumResponse(ForumGroup group, List<ForumMember> members, List<ForumMessage> messages) {}
+    public record ForumResponse(ForumGroup group, List<ForumMember> members, List<ForumMessage> messages, Long currentUserId) {}
+    public record TransferOwnershipRequest(@jakarta.validation.constraints.NotNull Long newOwnerId) {}
+    public record OwnershipTransferResponse(Long groupId, Long ownerId) {}
 }
