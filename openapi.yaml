@@ -33,7 +33,8 @@ paths:
         case-insensitively using partial-text matching.
         Otherwise, a non-blank course applies the exact-course filter.
         Without either filter, returns groups in randomized order.
-        Returns at most 20 groups.
+        Returns at most 20 groups. When the request is authenticated,
+        groups where the current user is already a member are omitted.
       parameters:
         - name: query
           in: query
@@ -152,6 +153,39 @@ paths:
                 type: string
               example: Bearer
 
+  /groups/{groupId}/members/me:
+    post:
+      tags: [Groups]
+      operationId: joinStudyGroup
+      summary: Join a study group
+      description: |
+        Adds the authenticated user as a regular member of the selected
+        study group. A user cannot join the same group more than once.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          description: ID of the study group to join.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: The authenticated user joined the group.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinGroupResponse'
+        '401':
+          description: Authentication is required or the authenticated user could not be found.
+        '404':
+          description: The study group does not exist.
+        '409':
+          description: The authenticated user is already a member of the study group.
+
 components:
   securitySchemes:
     bearerAuth:
@@ -225,6 +259,19 @@ components:
           type: string
           nullable: true
           maxLength: 1000
+
+    JoinGroupResponse:
+      type: object
+      required: [groupId, userId]
+      properties:
+        groupId:
+          type: integer
+          format: int64
+          example: 1
+        userId:
+          type: integer
+          format: int64
+          example: 7
 
     Problem:
       type: object
