@@ -2,61 +2,117 @@ openapi: 3.0.3
 
 info:
   title: StudyBuddy API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    API contract for study group search (PRD-7) and creation (PRD-6).
+    API contract for StudyBuddy authentication, study-group discovery,
+    membership, forums, and profile management.
 
-    POST /groups documents the JWT-enabled mode:
+    Most protected routes currently use the authenticated OAuth2 session.
+    POST /groups also supports the optional JWT-enabled mode when
     app.security.group-jwt.enabled=true.
 
-    This mode requires a configured StudyBuddy JwtDecoder.
-    The decoder must validate the signature, issuer, audience and
-    token timestamps using the shared authentication configuration.
-
-    Without this setting, the existing OAuth2 session configuration
-    remains active. Other endpoints retain their existing authentication.
-
 tags:
+  - name: Authentication
+    description: Current-user and profile operations.
   - name: Groups
-    description: Study group discovery and creation.
+    description: Study-group discovery, creation, and membership.
+  - name: Forums
+    description: Study-group forum access and messages.
+  - name: System
+    description: Health and availability checks.
 
 paths:
+  /actuator/health:
+    get:
+      tags: [System]
+      operationId: healthCheck
+      summary: Check API health
+      security: []
+      responses:
+        '200':
+          description: The API is available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: The API or one of its required dependencies is unavailable.
+
+  /api/auth/me:
+    get:
+      tags: [Authentication]
+      operationId: getCurrentUser
+      summary: Get the current user
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The authenticated user's profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/me/display-name:
+    patch:
+      tags: [Authentication]
+      operationId: updateDisplayName
+      summary: Update the current user's display name
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDisplayNameRequest'
+            example:
+              displayName: Alex Johnson
+      responses:
+        '200':
+          description: The updated user profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /groups:
     get:
       tags: [Groups]
-      operationId: searchGroupsByCourse
-      summary: Find study groups
+      operationId: searchStudyGroups
+      summary: Search study groups
       description: |
-        Uses the existing OAuth2 session authentication.
-
-        With a non-blank query, searches group names and course values
-        case-insensitively using partial-text matching.
-        Otherwise, a non-blank course applies the exact-course filter.
-        Without either filter, returns groups in randomized order.
-        Returns at most 20 groups. When the request is authenticated,
-        groups where the current user is already a member are omitted.
+        Searches group names and course values case-insensitively.
+        A non-blank query takes precedence over course. Without either
+        filter, groups are returned in randomized order. At most 20 groups
+        are returned. Authenticated users do not receive groups they already
+        belong to.
+      security:
+        - sessionCookie: []
       parameters:
         - name: query
           in: query
           required: false
-          description: Text to match against group name or course.
+          description: Partial text to match against group name or course.
           schema:
             type: string
           example: backend
-
         - name: course
           in: query
           required: false
-          description: |
-            Exact-course filter retained for compatibility.
-            Used only when query is missing or blank.
+          description: Exact-course filter used when query is blank.
           schema:
             type: string
           example: CST438
-
       responses:
         '200':
-          description: Matching groups, or an empty array.
+          description: Matching study groups, or an empty array.
           content:
             application/json:
               schema:
@@ -64,38 +120,20 @@ paths:
                 maxItems: 20
                 items:
                   $ref: '#/components/schemas/StudyGroupSummary'
-              examples:
-                matchingGroups:
-                  value:
-                    - id: 1
-                      name: CST438 Study Group
-                      course: CST438
-                      iconUrl: null
-                      description: null
-                noMatches:
-                  value: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
     post:
       tags: [Groups]
       operationId: createStudyGroup
       summary: Create a study group
       description: |
-        In JWT-enabled mode, requires a valid StudyBuddy bearer JWT.
-        Login session cookies do not authenticate this operation.
-
-        The JWT subject (sub) must contain the positive numeric ID
-        of an existing local StudyBuddy user.
-
-        Creates the group and its creator's OWNER membership
-        in one transaction.
-
-        Surrounding whitespace is trimmed before saving.
-        Blank optional fields are stored as null.
-
-        Authentication failures do not create groups or memberships.
+        Creates a study group and adds the authenticated user as its OWNER.
+        Names and courses are trimmed before saving. Blank optional fields
+        are stored as null.
       security:
+        - sessionCookie: []
         - bearerAuth: []
-
       requestBody:
         required: true
         content:
@@ -105,104 +143,254 @@ paths:
             example:
               name: CST438 Study Group
               course: CST438
+              iconUrl: null
               description: Weekly backend study sessions.
-
       responses:
         '201':
-          description: Group and OWNER membership created.
+          description: The group and OWNER membership were created.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StudyGroupSummary'
-              example:
-                id: 1
-                name: CST438 Study Group
-                course: CST438
-                iconUrl: null
-                description: Weekly backend study sessions.
-
         '400':
-          description: |
-            Authenticated request with a missing body, malformed JSON,
-            missing or blank required fields, or oversized values.
-            No group or membership is created.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: |
-            Missing, malformed, expired or otherwise invalid bearer token.
-            This includes invalid signatures and issuer/audience values
-            rejected by the configured JWT decoder.
+          $ref: '#/components/responses/Unauthorized'
 
-            Also returned when the JWT subject is not a positive numeric
-            user ID or the local user does not exist.
-
-            No group or membership is created.
-            JWT authentication failures do not redirect to a login page.
-            No specific response body format is guaranteed.
-          headers:
-            WWW-Authenticate:
-              description: |
-                Bearer challenge for authentication failures rejected
-                by the security filter. May be absent for local-user
-                lookup failures returned by the controller.
+  /groups/mine:
+    get:
+      tags: [Groups]
+      operationId: getMyStudyGroups
+      summary: List the current user's study groups
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Groups where the current user has a membership.
+          content:
+            application/json:
               schema:
-                type: string
-              example: Bearer
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudyGroupSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /groups/{groupId}/members/me:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
     post:
       tags: [Groups]
       operationId: joinStudyGroup
       summary: Join a study group
-      description: |
-        Adds the authenticated user as a regular member of the selected
-        study group. A user cannot join the same group more than once.
+      description: Adds the current user as a regular member. Duplicate memberships are rejected.
       security:
-        - bearerAuth: []
-      parameters:
-        - name: groupId
-          in: path
-          required: true
-          description: ID of the study group to join.
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
+        - sessionCookie: []
       responses:
         '200':
-          description: The authenticated user joined the group.
+          description: The user joined the group.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/JoinGroupResponse'
         '401':
-          description: Authentication is required or the authenticated user could not be found.
+          $ref: '#/components/responses/Unauthorized'
         '404':
-          description: The study group does not exist.
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: The authenticated user is already a member of the study group.
+          description: The user is already a member of this group.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+    delete:
+      tags: [Groups]
+      operationId: leaveStudyGroup
+      summary: Leave a study group
+      description: Removes the current user's membership. Owners must transfer ownership first.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The membership was removed. The response body is empty.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The current user is the owner and must transfer ownership first.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /groups/{groupId}/owner:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    patch:
+      tags: [Groups]
+      operationId: transferStudyGroupOwnership
+      summary: Transfer study-group ownership
+      description: Makes another existing group member the OWNER.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
+            example:
+              newOwnerId: 12
+      responses:
+        '200':
+          description: Ownership was transferred.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransferResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /groups/{groupId}/forum:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      tags: [Forums]
+      operationId: getStudyGroupForum
+      summary: Get a study-group forum
+      description: Returns the group, members, and messages for a group the user belongs to.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The forum and its current messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForumResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /groups/{groupId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    post:
+      tags: [Forums]
+      operationId: createStudyGroupMessage
+      summary: Post a forum message
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMessageRequest'
+            example:
+              content: I can bring practice questions to the next session.
+      responses:
+        '200':
+          description: The created forum message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForumMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /oauth2/authorization/{provider}:
+    get:
+      tags: [Authentication]
+      operationId: startOAuthLogin
+      summary: Start OAuth login
+      description: Redirects the browser to the selected OAuth provider.
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, github]
+      responses:
+        '302':
+          description: Redirect to the OAuth provider.
+        '404':
+          description: The provider is not configured.
 
 components:
   securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Spring Security OAuth2 login session cookie.
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: |
-        StudyBuddy-issued JWT passed in the Authorization header.
-        The subject identifies an existing local user by numeric ID.
-        Used by POST /groups when JWT mode is enabled.
+      description: StudyBuddy JWT used by the optional JWT-enabled group creation mode.
+
+  parameters:
+    GroupId:
+      name: groupId
+      in: path
+      required: true
+      description: Study-group identifier.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+
+  responses:
+    BadRequest:
+      description: The request body is missing, malformed, or fails validation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Authentication is required or the authenticated user could not be found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The authenticated user does not have permission or membership for this operation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: The requested study group does not exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
 
   schemas:
     CreateStudyGroupRequest:
       type: object
-      description: |
-        Length limits apply before trimming.
-        Name and course must contain a non-whitespace character.
       required: [name, course]
       properties:
         name:
@@ -210,55 +398,41 @@ components:
           minLength: 1
           maxLength: 120
           pattern: '\S'
-          example: CST438 Study Group
-
         course:
           type: string
           minLength: 1
           maxLength: 40
           pattern: '\S'
-          example: CST438
-
         iconUrl:
           type: string
           nullable: true
           maxLength: 500
-          description: Optional group icon URL.
-
         description:
           type: string
           nullable: true
           maxLength: 1000
-          description: Optional group description.
 
     StudyGroupSummary:
       type: object
-      description: Group fields returned by creation and search.
       required: [id, name, course]
       properties:
         id:
           type: integer
           format: int64
-          minimum: 1
-          example: 1
-
         name:
           type: string
-          example: CST438 Study Group
-
         course:
           type: string
-          example: CST438
-
         iconUrl:
           type: string
           nullable: true
-          maxLength: 500
-
         description:
           type: string
           nullable: true
-          maxLength: 1000
+        ownerId:
+          type: integer
+          format: int64
+          nullable: true
 
     JoinGroupResponse:
       type: object
@@ -267,36 +441,154 @@ components:
         groupId:
           type: integer
           format: int64
-          example: 1
         userId:
           type: integer
           format: int64
-          example: 7
+
+    ForumResponse:
+      type: object
+      required: [group, members, messages, currentUserId]
+      properties:
+        group:
+          $ref: '#/components/schemas/ForumGroup'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForumMember'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForumMessage'
+        currentUserId:
+          type: integer
+          format: int64
+
+    ForumGroup:
+      type: object
+      required: [id, name, course]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        course:
+          type: string
+        description:
+          type: string
+          nullable: true
+        ownerId:
+          type: integer
+          format: int64
+          nullable: true
+
+    ForumMember:
+      type: object
+      required: [id, displayName, owner]
+      properties:
+        id:
+          type: integer
+          format: int64
+        displayName:
+          type: string
+        owner:
+          type: boolean
+
+    ForumMessage:
+      type: object
+      required: [id, content, authorId, authorName, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        content:
+          type: string
+        authorId:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          pattern: '\S'
+
+    TransferOwnershipRequest:
+      type: object
+      required: [newOwnerId]
+      properties:
+        newOwnerId:
+          type: integer
+          format: int64
+          minimum: 1
+
+    OwnershipTransferResponse:
+      type: object
+      required: [groupId, ownerId]
+      properties:
+        groupId:
+          type: integer
+          format: int64
+        ownerId:
+          type: integer
+          format: int64
+
+    UserProfile:
+      type: object
+      required: [id, email, displayName]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+
+    UpdateDisplayNameRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          pattern: '\S'
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: UP
 
     Problem:
       type: object
-      description: Problem Details response for invalid creation requests.
+      description: RFC 9457 Problem Details response.
       required: [type, title, status, detail]
       properties:
         type:
           type: string
           format: uri-reference
           example: about:blank
-
         title:
           type: string
-          example: Bad Request
-
         status:
           type: integer
           minimum: 400
           maximum: 599
-          example: 400
-
         detail:
           type: string
-
         instance:
           type: string
           format: uri-reference
-          example: /groups
