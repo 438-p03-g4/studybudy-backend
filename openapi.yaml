@@ -55,6 +55,22 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+    delete:
+      tags: [Authentication]
+      operationId: deleteCurrentUser
+      summary: Delete the current user's account
+      description: |
+        Permanently deletes the authenticated user's profile, memberships,
+        study sessions, messages, and groups they own. The OAuth2 session is
+        invalidated after the transaction completes.
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The account and associated data were deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/auth/me/display-name:
     patch:
       tags: [Authentication]
