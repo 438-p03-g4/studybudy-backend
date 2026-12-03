@@ -28,6 +28,14 @@ spring:
               - read:user
               - user:email
 
+server:
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        same-site: none
+        secure: true
+
 app:
   frontend-origin: ${FRONTEND_ORIGIN:https://study-buddy-63f0.onrender.com}
   frontend-success-url: ${FRONTEND_SUCCESS_URL:https://study-buddy-63f0.onrender.com/login/success}
