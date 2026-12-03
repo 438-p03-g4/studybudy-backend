@@ -61,6 +61,23 @@ public class StudyGroupForumController {
                 .toList();
     }
 
+    @PostMapping("/{groupId}/members/me")
+    @Transactional
+    public JoinGroupResponse joinGroup(
+            @PathVariable Long groupId,
+            @AuthenticationPrincipal OAuth2User principal
+    ) {
+        User user = authenticatedUser(principal);
+        StudyGroup group = findGroup(groupId);
+        if (membershipRepository.existsByUser_IdAndStudyGroup_Id(user.getId(), groupId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You are already a member of this study group.");
+        }
+
+        Membership membership = new Membership(user, group);
+        membershipRepository.save(membership);
+        return new JoinGroupResponse(groupId, user.getId());
+    }
+
     @GetMapping("/{groupId}/forum")
     @Transactional(readOnly = true)
     public ForumResponse forum(
@@ -199,6 +216,7 @@ public class StudyGroupForumController {
     }
 
     public record CreateMessageRequest(@NotBlank @Size(max = 4000) String content) {}
+    public record JoinGroupResponse(Long groupId, Long userId) {}
     public record ForumGroup(Long id, String name, String course, String description, Long ownerId) {}
     public record ForumMember(Long id, String displayName, boolean owner) {}
     public record ForumMessage(Long id, String content, Long authorId, String authorName, Instant createdAt) {}

@@ -48,7 +48,8 @@ public class StudyGroupController {
     @GetMapping
     public ResponseEntity<List<StudyGroupSummary>> searchGroups(
             @RequestParam(required = false) String query,
-            @RequestParam(required = false) String course
+            @RequestParam(required = false) String course,
+            @AuthenticationPrincipal Object principal
     ) {
         List<StudyGroup> groups;
         String trimmedQuery = query == null ? "" : query.trim();
@@ -62,7 +63,10 @@ public class StudyGroupController {
             Collections.shuffle(groups);
         }
 
+        Long currentUserId = principal == null ? null : resolveCreator(principal).getId();
         List<StudyGroupSummary> results = groups.stream()
+                .filter(group -> currentUserId == null
+                        || !membershipRepository.existsByUser_IdAndStudyGroup_Id(currentUserId, group.getId()))
                 .limit(20)
                 .map(this::toSummary)
                 .toList();

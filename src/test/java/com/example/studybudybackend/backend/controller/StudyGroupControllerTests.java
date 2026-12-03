@@ -109,6 +109,34 @@ class StudyGroupControllerTests {
     }
 
     @Test
+    void hidesGroupsAlreadyJoinedByAuthenticatedUser() {
+        User user = new User("student@example.com", "Student");
+        user.setId(7L);
+        StudyGroup joinedGroup = new StudyGroup("Joined Group", "CST438");
+        joinedGroup.setId(1L);
+        StudyGroup availableGroup = new StudyGroup("Available Group", "CST499");
+        availableGroup.setId(2L);
+        when(userRepository.findByEmailIgnoreCase("student@example.com"))
+                .thenReturn(java.util.Optional.of(user));
+        when(studyGroupRepository.findAll()).thenReturn(List.of(joinedGroup, availableGroup));
+        when(membershipRepository.existsByUser_IdAndStudyGroup_Id(7L, 1L)).thenReturn(true);
+        when(membershipRepository.existsByUser_IdAndStudyGroup_Id(7L, 2L)).thenReturn(false);
+
+        org.springframework.security.oauth2.core.user.OAuth2User oauth2User =
+                org.mockito.Mockito.mock(org.springframework.security.oauth2.core.user.OAuth2User.class);
+        when(oauth2User.getAttribute("email")).thenReturn("student@example.com");
+
+        StudyGroupController controller = new StudyGroupController(
+                studyGroupRepository, membershipRepository, userRepository
+        );
+        List<StudyGroupController.StudyGroupSummary> results =
+                controller.searchGroups(null, null, oauth2User).getBody();
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, results.size());
+        org.junit.jupiter.api.Assertions.assertEquals(2L, results.getFirst().id());
+    }
+
+    @Test
     void createsGroupAndAddsAuthenticatedUserAsOwner() throws Exception {
         User creator = new User("student@example.com", "Student");
         creator.setId(7L);
