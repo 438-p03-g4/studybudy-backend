@@ -63,7 +63,11 @@ public class StudyGroupController {
             Collections.shuffle(groups);
         }
 
-        Long currentUserId = principal == null ? null : resolveCreator(principal).getId();
+        // Search is public. Spring may provide the anonymous principal as a
+        // String, so only resolve membership filtering for a real user principal.
+        Long currentUserId = principal instanceof Jwt || principal instanceof OAuth2User
+                ? resolveCreator(principal).getId()
+                : null;
         List<StudyGroupSummary> results = groups.stream()
                 .filter(group -> currentUserId == null
                         || !membershipRepository.existsByUser_IdAndStudyGroup_Id(currentUserId, group.getId()))
