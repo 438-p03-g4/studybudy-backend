@@ -9,21 +9,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
-import org.springframework.security.oauth2.jwt.JwtClaimValidator;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -43,9 +41,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.security.oauth2.client.registration.github.client-secret=test-secret"
 })
 @AutoConfigureMockMvc
-@Import(StudyGroupJwtSecurityTests.TestJwtConfiguration.class)
 @Transactional
 class StudyGroupJwtSecurityTests {
+
+    private static final Path PUBLIC_KEY_FILE = createPublicKeyFile();
 
     private static final String VALID_BODY = """
             {
@@ -54,6 +53,22 @@ class StudyGroupJwtSecurityTests {
               "description": "Security integration test"
             }
             """;
+
+    @DynamicPropertySource
+    static void configureJwt(DynamicPropertyRegistry registry) {
+        registry.add(
+                "app.security.group-jwt.public-key-location",
+                () -> PUBLIC_KEY_FILE.toUri().toString()
+        );
+        registry.add(
+                "app.security.group-jwt.issuer",
+                () -> JwtTestTokens.ISSUER
+        );
+        registry.add(
+                "app.security.group-jwt.audience",
+                () -> JwtTestTokens.AUDIENCE
+        );
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -235,33 +250,34 @@ class StudyGroupJwtSecurityTests {
         );
     }
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class TestJwtConfiguration {
+    private static Path createPublicKeyFile() {
+        try {
+            String encodedKey = Base64.getMimeEncoder(
+                    64,
+                    new byte[]{'\n'}
+            ).encodeToString(JwtTestTokens.publicKey().getEncoded());
 
-        @Bean
-        @Primary
-        JwtDecoder groupTestJwtDecoder() {
-            var decoder = NimbusJwtDecoder
-                    .withPublicKey(JwtTestTokens.publicKey())
-                    .build();
+            String pem = """
+                    -----BEGIN PUBLIC KEY-----
+                    %s
+                    -----END PUBLIC KEY-----
+                    """.formatted(encodedKey);
 
-            var issuerValidator = JwtValidators
-                    .createDefaultWithIssuer(JwtTestTokens.ISSUER);
-
-            var audienceValidator = new JwtClaimValidator<List<String>>(
-                    "aud",
-                    audiences -> audiences != null
-                            && audiences.contains(JwtTestTokens.AUDIENCE)
+            Path file = Files.createTempFile(
+                    "studybuddy-jwt-test-",
+                    ".pem"
             );
 
-            decoder.setJwtValidator(
-                    new DelegatingOAuth2TokenValidator<>(
-                            issuerValidator,
-                            audienceValidator
-                    )
+            Files.writeString(
+                    file,
+                    pem,
+                    StandardCharsets.US_ASCII
             );
 
-            return decoder;
+            file.toFile().deleteOnExit();
+            return file;
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
         }
     }
 }
