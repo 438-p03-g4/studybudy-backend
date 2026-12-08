@@ -46,3 +46,8 @@ app:
       public-key-location: ${GROUP_JWT_PUBLIC_KEY_LOCATION:}
       issuer: ${GROUP_JWT_ISSUER:}
       audience: ${GROUP_JWT_AUDIENCE:}
+
+    token-issuance:
+      enabled: ${JWT_ISSUANCE_ENABLED:false}
+      private-key-location: ${JWT_PRIVATE_KEY_LOCATION:}
+      lifetime: ${JWT_LIFETIME:PT15M}
