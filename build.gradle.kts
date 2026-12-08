@@ -18,6 +18,8 @@ repositories {
 }
 
 dependencies {
+	developmentOnly("com.h2database:h2")
+	implementation("org.springframework.boot:spring-boot-starter-restclient")
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 	testImplementation("org.springframework.security:spring-security-test")
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
