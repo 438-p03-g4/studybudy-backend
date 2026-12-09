@@ -1,0 +1,33 @@
+spring:
+  datasource:
+    url: "jdbc:h2:file:${user.home}/.studybuddy/local-db/studybuddy;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+server:
+  port: 8080
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+        secure: false
+
+app:
+  frontend-origin: http://localhost:8081
+  frontend-success-url: http://localhost:8081/login/success
+
+  security:
+    group-jwt:
+      enabled: true
+      public-key-location: "file:${user.home}/.studybuddy/jwt-local/public.pem"
+      issuer: http://localhost:8080
+      audience: studybuddy-api
+
+    token-issuance:
+      enabled: true
+      private-key-location: "file:${user.home}/.studybuddy/jwt-local/private.pem"
+      allowed-redirect-uris: http://localhost:8081/auth

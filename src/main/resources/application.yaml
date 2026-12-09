@@ -39,3 +39,16 @@ server:
 app:
   frontend-origin: ${FRONTEND_ORIGIN:https://study-buddy-63f0.onrender.com}
   frontend-success-url: ${FRONTEND_SUCCESS_URL:https://study-buddy-63f0.onrender.com/login/success}
+
+  security:
+    group-jwt:
+      enabled: ${GROUP_JWT_ENABLED:false}
+      public-key-location: ${GROUP_JWT_PUBLIC_KEY_LOCATION:}
+      issuer: ${GROUP_JWT_ISSUER:}
+      audience: ${GROUP_JWT_AUDIENCE:}
+
+    token-issuance:
+      enabled: ${JWT_ISSUANCE_ENABLED:false}
+      private-key-location: ${JWT_PRIVATE_KEY_LOCATION:}
+      lifetime: ${JWT_LIFETIME:PT15M}
+      allowed-redirect-uris: ${OAUTH_ALLOWED_REDIRECT_URIS:http://localhost:8081/auth}
