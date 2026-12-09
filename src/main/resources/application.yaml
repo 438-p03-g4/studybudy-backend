@@ -51,3 +51,4 @@ app:
       enabled: ${JWT_ISSUANCE_ENABLED:false}
       private-key-location: ${JWT_PRIVATE_KEY_LOCATION:}
       lifetime: ${JWT_LIFETIME:PT15M}
+      allowed-redirect-uris: ${OAUTH_ALLOWED_REDIRECT_URIS:http://localhost:8081/auth}
