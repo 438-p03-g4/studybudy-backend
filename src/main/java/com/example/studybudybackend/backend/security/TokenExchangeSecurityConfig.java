@@ -10,6 +10,8 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
+import java.util.Set;
+
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(
         prefix = "app.security.token-issuance",
@@ -18,6 +20,11 @@ import org.springframework.security.web.SecurityFilterChain;
 )
 public class TokenExchangeSecurityConfig {
 
+    private static final Set<String> TOKEN_ENDPOINTS = Set.of(
+            "/auth/github",
+            "/auth/google"
+    );
+
     @Bean
     @Order(0)
     SecurityFilterChain tokenExchangeSecurityFilterChain(
@@ -25,7 +32,7 @@ public class TokenExchangeSecurityConfig {
     ) throws Exception {
         http
                 .securityMatcher(request ->
-                        "/auth/github".equals(request.getServletPath())
+                        TOKEN_ENDPOINTS.contains(request.getServletPath())
                 )
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session ->

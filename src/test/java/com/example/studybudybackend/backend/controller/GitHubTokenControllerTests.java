@@ -1,5 +1,7 @@
 package com.example.studybudybackend.backend.controller;
 
+import com.example.studybudybackend.backend.security.GoogleCodeExchangeService;
+import com.example.studybudybackend.backend.security.GoogleIdTokenVerifier;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import com.example.studybudybackend.backend.domain.User;
 import com.example.studybudybackend.backend.repository.UserIdentityRepository;
@@ -101,7 +103,8 @@ class GitHubTokenControllerTests {
 
     @MockitoBean
     GitHubCodeExchangeService github;
-
+    @MockitoBean
+    GoogleCodeExchangeService google;
     @Test
     void loginReturnsTokenThatCanCreateGroup() throws Exception {
         mockSuccessfulGitHubLogin();
@@ -196,7 +199,95 @@ class GitHubTokenControllerTests {
         assertEquals(usersBefore, userRepository.count());
         assertEquals(identitiesBefore, identityRepository.count());
     }
+    @Test
+    void googleLoginReturnsTokenForCurrentUser() throws Exception {
+        long usersBefore = userRepository.count();
+        long identitiesBefore = identityRepository.count();
 
+        when(google.exchange(
+                "test-code",
+                "a".repeat(43),
+                "http://localhost:8081/auth"
+        )).thenReturn(
+                new GoogleIdTokenVerifier.VerifiedGoogleIdentity(
+                        "google-controller-test-123",
+                        "google-login-test@example.com",
+                        "Google Student"
+                )
+        );
+
+        var result = mockMvc.perform(post("/auth/google")
+                        .servletPath("/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(LOGIN_BODY))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.user.email")
+                        .value("google-login-test@example.com"))
+                .andReturn();
+
+        assertNull(result.getRequest().getSession(false));
+        assertEquals(usersBefore + 1, userRepository.count());
+        assertEquals(identitiesBefore + 1, identityRepository.count());
+
+        String token = JsonPath.read(
+                result.getResponse().getContentAsString(),
+                "$.accessToken"
+        );
+
+        mockMvc.perform(get("/api/auth/me")
+                        .servletPath("/api/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email")
+                        .value("google-login-test@example.com"))
+                .andExpect(jsonPath("$.displayName")
+                        .value("Google Student"));
+    }
+
+    @Test
+    void rejectedGoogleLoginDoesNotCreateUser() throws Exception {
+        long usersBefore = userRepository.count();
+        long identitiesBefore = identityRepository.count();
+
+        when(google.exchange(anyString(), anyString(), anyString()))
+                .thenThrow(new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Google sign-in failed."
+                ));
+
+        mockMvc.perform(post("/auth/google")
+                        .servletPath("/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(LOGIN_BODY))
+                .andExpect(status().isUnauthorized());
+
+        verify(google).exchange(
+                "test-code",
+                "a".repeat(43),
+                "http://localhost:8081/auth"
+        );
+
+        assertEquals(usersBefore, userRepository.count());
+        assertEquals(identitiesBefore, identityRepository.count());
+    }
+
+    @Test
+    void invalidGoogleInputDoesNotContactProvider() throws Exception {
+        long usersBefore = userRepository.count();
+        long identitiesBefore = identityRepository.count();
+
+        mockMvc.perform(post("/auth/google")
+                        .servletPath("/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(google);
+        assertEquals(usersBefore, userRepository.count());
+        assertEquals(identitiesBefore, identityRepository.count());
+    }
     @Test
     void existingLegacyAccountReturnsConflictWithoutLinking()
             throws Exception {
