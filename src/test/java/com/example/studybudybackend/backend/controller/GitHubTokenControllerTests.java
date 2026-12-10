@@ -289,9 +289,9 @@ class GitHubTokenControllerTests {
         assertEquals(identitiesBefore, identityRepository.count());
     }
     @Test
-    void existingLegacyAccountReturnsConflictWithoutLinking()
+    void existingLegacyAccountIsLinkedAndReceivesTokenForSameUser()
             throws Exception {
-        userRepository.saveAndFlush(
+        User existingUser = userRepository.saveAndFlush(
                 new User("login-test@example.com", "Existing user")
         );
 
@@ -304,11 +304,19 @@ class GitHubTokenControllerTests {
                         .servletPath("/auth/github")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(LOGIN_BODY))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.accessToken").doesNotExist());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.user.id").value(existingUser.getId()))
+                .andExpect(jsonPath("$.user.email")
+                        .value("login-test@example.com"));
 
         assertEquals(usersBefore, userRepository.count());
-        assertEquals(identitiesBefore, identityRepository.count());
+        assertEquals(identitiesBefore + 1, identityRepository.count());
+        var linkedIdentity = identityRepository
+                .findAllByUser_Id(existingUser.getId())
+                .getFirst();
+        assertEquals("GITHUB", linkedIdentity.getProvider().name());
+        assertEquals("github-test-123", linkedIdentity.getProviderSubject());
     }
 
     private void mockSuccessfulGitHubLogin() {

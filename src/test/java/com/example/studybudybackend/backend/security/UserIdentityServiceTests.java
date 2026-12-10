@@ -127,7 +127,7 @@ class UserIdentityServiceTests {
     }
 
     @Test
-    void doesNotAutomaticallyLinkLegacyAccountByEmail() {
+    void linksVerifiedProviderIdentityToLegacyAccountByEmail() {
         User user = new User("linus@example.com", "Linus");
         user.setId(7L);
 
@@ -137,19 +137,21 @@ class UserIdentityServiceTests {
         when(identityRepository.findAllByUser_Id(7L))
                 .thenReturn(List.of());
 
-        var exception = assertThrows(
-                ResponseStatusException.class,
-                () -> service.resolveVerifiedIdentity(
-                        Provider.GITHUB,
-                        "12345",
-                        "linus@example.com",
-                        "Linus"
-                )
+        User result = service.resolveVerifiedIdentity(
+                Provider.GITHUB,
+                "12345",
+                "linus@example.com",
+                "Linus"
         );
 
-        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-
+        var identityCaptor = ArgumentCaptor.forClass(UserIdentity.class);
+        assertSame(user, result);
+        verify(identityRepository).save(identityCaptor.capture());
+        assertAll(
+                () -> assertEquals(Provider.GITHUB, identityCaptor.getValue().getProvider()),
+                () -> assertEquals("12345", identityCaptor.getValue().getProviderSubject()),
+                () -> assertSame(user, identityCaptor.getValue().getUser())
+        );
         verify(userRepository, never()).save(any(User.class));
-        verify(identityRepository, never()).save(any(UserIdentity.class));
     }
 }
