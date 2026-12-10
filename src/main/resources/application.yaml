@@ -37,8 +37,8 @@ server:
         secure: true
 
 app:
-  frontend-origin: ${FRONTEND_ORIGIN:https://study-buddy-63f0.onrender.com}
-  frontend-success-url: ${FRONTEND_SUCCESS_URL:https://study-buddy-63f0.onrender.com/login/success}
+  frontend-origin: ${FRONTEND_ORIGIN:https://studybuddy-app-6yic.onrender.com}
+  frontend-success-url: ${FRONTEND_SUCCESS_URL:https://studybuddy-app-6yic.onrender.com/login/success}
 
   security:
     group-jwt:
@@ -51,4 +51,4 @@ app:
       enabled: ${JWT_ISSUANCE_ENABLED:false}
       private-key-location: ${JWT_PRIVATE_KEY_LOCATION:}
       lifetime: ${JWT_LIFETIME:PT15M}
-      allowed-redirect-uris: ${OAUTH_ALLOWED_REDIRECT_URIS:http://localhost:8081/auth}
+      allowed-redirect-uris: ${OAUTH_ALLOWED_REDIRECT_URIS:https://studybuddy-app-6yic.onrender.com/auth}
