@@ -67,12 +67,14 @@ public class UserIdentityService {
             );
 
             if (identities.isEmpty()) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "An existing account uses this email. "
-                                + "Its previous sign-in identity must be "
-                                + "verified before migration."
+                // Legacy OAuth accounts were stored by email before provider
+                // identities were persisted. The caller only supplies this
+                // value after verifying the provider's email, so attach this
+                // provider subject to the existing account on first JWT sign-in.
+                identityRepository.save(
+                        new UserIdentity(provider, providerSubject, existingUser.get())
                 );
+                return existingUser.get();
             }
 
             String existingProvider = identities.getFirst()
