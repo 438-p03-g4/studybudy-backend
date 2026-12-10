@@ -22,7 +22,9 @@ public class TokenExchangeSecurityConfig {
 
     private static final Set<String> TOKEN_ENDPOINTS = Set.of(
             "/auth/github",
-            "/auth/google"
+            "/auth/github/access-token",
+            "/auth/google",
+            "/auth/google/id-token"
     );
 
     @Bean

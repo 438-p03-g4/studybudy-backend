@@ -57,10 +57,6 @@ public class GoogleCodeExchangeService {
                 registration.getClientId(),
                 "Google client ID is required"
         );
-        Assert.hasText(
-                registration.getClientSecret(),
-                "Google client secret is required"
-        );
         Assert.notNull(verifier, "Google ID token verifier is required");
 
         this.clientId = registration.getClientId();
@@ -118,7 +114,11 @@ public class GoogleCodeExchangeService {
 
         var form = new LinkedMultiValueMap<String, String>();
         form.add("client_id", clientId);
-        form.add("client_secret", clientSecret);
+        // Native Google clients use PKCE and do not have a client secret.
+        // Confidential web clients may still provide one.
+        if (clientSecret != null && !clientSecret.isBlank()) {
+            form.add("client_secret", clientSecret);
+        }
         form.add("code", code);
         form.add("code_verifier", codeVerifier);
         form.add("redirect_uri", redirectUri);

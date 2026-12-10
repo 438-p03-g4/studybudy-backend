@@ -7,9 +7,14 @@ import static org.mockito.Mockito.when;
 
 import com.example.studybudybackend.backend.domain.User;
 import com.example.studybudybackend.backend.repository.UserRepository;
+import com.example.studybudybackend.backend.repository.MembershipRepository;
+import com.example.studybudybackend.backend.repository.StudyGroupMessageRepository;
+import com.example.studybudybackend.backend.repository.StudyGroupRepository;
+import com.example.studybudybackend.backend.repository.StudySessionRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.core.Authentication;
 
 class AuthControllerTests {
 
@@ -25,7 +30,7 @@ class AuthControllerTests {
         when(principal.getAttribute("email")).thenReturn("student@example.com");
 
         AuthController.UserProfile profile =
-                new AuthController(userRepository).currentUser(principal);
+                controller(userRepository).currentUser(principal);
 
         assertEquals(42L, profile.id());
         assertEquals("student@example.com", profile.email());
@@ -45,7 +50,7 @@ class AuthControllerTests {
         OAuth2User principal = mock(OAuth2User.class);
         when(principal.getAttribute("email")).thenReturn("student@example.com");
 
-        AuthController.UserProfile profile = new AuthController(userRepository)
+        AuthController.UserProfile profile = controller(userRepository)
                 .updateDisplayName(
                         principal,
                         new AuthController.UpdateDisplayNameRequest("  New Name  ")
@@ -54,5 +59,43 @@ class AuthControllerTests {
         assertEquals("New Name", user.getDisplayName());
         assertEquals("New Name", profile.displayName());
         verify(userRepository).save(user);
+    }
+
+    @Test
+    void deletesOnlyTheAuthenticatedUsersData() {
+        UserRepository userRepository = mock(UserRepository.class);
+        MembershipRepository membershipRepository = mock(MembershipRepository.class);
+        StudyGroupMessageRepository messageRepository = mock(StudyGroupMessageRepository.class);
+        StudyGroupRepository studyGroupRepository = mock(StudyGroupRepository.class);
+        StudySessionRepository studySessionRepository = mock(StudySessionRepository.class);
+        User user = new User("student@example.com", "Student");
+        user.setId(42L);
+        when(userRepository.findByEmailIgnoreCase("student@example.com"))
+                .thenReturn(Optional.of(user));
+
+        OAuth2User principal = mock(OAuth2User.class);
+        when(principal.getAttribute("email")).thenReturn("student@example.com");
+
+        controller(userRepository, membershipRepository, messageRepository, studyGroupRepository, studySessionRepository)
+                .deleteCurrentUser(principal, mock(Authentication.class), mock(jakarta.servlet.http.HttpServletRequest.class), mock(jakarta.servlet.http.HttpServletResponse.class));
+
+        verify(membershipRepository).deleteAllByUser_Id(42L);
+        verify(messageRepository).deleteAllByUser_Id(42L);
+        verify(studySessionRepository).deleteAllByUser_Id(42L);
+        verify(userRepository).delete(user);
+    }
+
+    private static AuthController controller(UserRepository userRepository) {
+        return controller(userRepository, mock(MembershipRepository.class), mock(StudyGroupMessageRepository.class), mock(StudyGroupRepository.class), mock(StudySessionRepository.class));
+    }
+
+    private static AuthController controller(
+            UserRepository userRepository,
+            MembershipRepository membershipRepository,
+            StudyGroupMessageRepository messageRepository,
+            StudyGroupRepository studyGroupRepository,
+            StudySessionRepository studySessionRepository
+    ) {
+        return new AuthController(userRepository, membershipRepository, messageRepository, studyGroupRepository, studySessionRepository);
     }
 }

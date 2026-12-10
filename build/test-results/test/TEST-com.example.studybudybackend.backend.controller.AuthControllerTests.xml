@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.example.studybudybackend.backend.controller.AuthControllerTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-11-18T22:18:11.590Z" hostname="LOWPOLY_SURF" time="0.002">
+<testsuite name="com.example.studybudybackend.backend.controller.AuthControllerTests" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-02T20:55:55.612Z" hostname="main-piece" time="0.277">
   <properties/>
+  <testcase name="deletesOnlyTheAuthenticatedUsersData()" classname="com.example.studybudybackend.backend.controller.AuthControllerTests" time="0.272"/>
+  <testcase name="updatesDisplayNameForOAuthPrincipalEmail()" classname="com.example.studybudybackend.backend.controller.AuthControllerTests" time="0.003"/>
   <testcase name="returnsCurrentUserProfileForOAuthPrincipalEmail()" classname="com.example.studybudybackend.backend.controller.AuthControllerTests" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

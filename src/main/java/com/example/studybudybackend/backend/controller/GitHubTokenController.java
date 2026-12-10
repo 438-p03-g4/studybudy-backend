@@ -72,6 +72,38 @@ public class GitHubTokenController {
                 .body(response);
     }
 
+    @PostMapping("/github/access-token")
+    public ResponseEntity<LoginResponse> loginWithAccessToken(
+            @Valid @RequestBody AccessTokenRequest request
+    ) {
+        var identity = github.verifyAccessToken(request.accessToken());
+        var user = identities.resolveVerifiedIdentity(
+                Provider.GITHUB,
+                identity.providerSubject(),
+                identity.email(),
+                identity.displayName()
+        );
+
+        var token = tokens.issueForUser(user.getId());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("Pragma", "no-cache")
+                .body(new LoginResponse(
+                        token.accessToken(),
+                        token.tokenType(),
+                        token.expiresIn(),
+                        new UserProfile(
+                                user.getId(),
+                                user.getEmail(),
+                                user.getDisplayName()
+                        )
+                ));
+    }
+
+    public record AccessTokenRequest(
+            @NotBlank @Size(max = 4096) String accessToken
+    ) {}
+
     public record CodeExchangeRequest(
             @NotBlank
             @Size(max = 2048)

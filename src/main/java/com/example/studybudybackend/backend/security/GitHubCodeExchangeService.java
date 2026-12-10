@@ -49,11 +49,6 @@ public class GitHubCodeExchangeService {
 
         Assert.notNull(registration, "GitHub registration is required");
         Assert.hasText(registration.getClientId(), "GitHub client ID is required");
-        Assert.hasText(
-                registration.getClientSecret(),
-                "GitHub client secret is required"
-        );
-
         this.clientId = registration.getClientId();
         this.clientSecret = registration.getClientSecret();
 
@@ -107,7 +102,9 @@ public class GitHubCodeExchangeService {
 
         var form = new LinkedMultiValueMap<String, String>();
         form.add("client_id", clientId);
-        form.add("client_secret", clientSecret);
+        if (clientSecret != null && !clientSecret.isBlank()) {
+            form.add("client_secret", clientSecret);
+        }
         form.add("code", code);
         form.add("code_verifier", codeVerifier);
         form.add("redirect_uri", redirectUri);
@@ -130,10 +127,38 @@ public class GitHubCodeExchangeService {
                 throw unauthorized();
             }
 
+            return fetchIdentity(token.accessToken());
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().is4xxClientError()) {
+                throw unauthorized();
+            }
+            throw unavailable();
+        } catch (RestClientException exception) {
+            throw unavailable();
+        }
+    }
+
+    public VerifiedGitHubIdentity verifyAccessToken(String accessToken) {
+        if (accessToken == null || accessToken.isBlank() || accessToken.length() > 4096) {
+            throw unauthorized();
+        }
+        try {
+            return fetchIdentity(accessToken);
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().is4xxClientError()) {
+                throw unauthorized();
+            }
+            throw unavailable();
+        } catch (RestClientException exception) {
+            throw unavailable();
+        }
+    }
+
+    private VerifiedGitHubIdentity fetchIdentity(String accessToken) {
             var profile = restClient.get()
                     .uri("https://api.github.com/user")
                     .headers(headers -> {
-                        headers.setBearerAuth(token.accessToken());
+                        headers.setBearerAuth(accessToken);
                         headers.set("User-Agent", "StudyBuddy");
                     })
                     .accept(MediaType.APPLICATION_JSON)
@@ -143,7 +168,7 @@ public class GitHubCodeExchangeService {
             var emails = restClient.get()
                     .uri("https://api.github.com/user/emails")
                     .headers(headers -> {
-                        headers.setBearerAuth(token.accessToken());
+                        headers.setBearerAuth(accessToken);
                         headers.set("User-Agent", "StudyBuddy");
                     })
                     .accept(MediaType.APPLICATION_JSON)
@@ -167,14 +192,6 @@ public class GitHubCodeExchangeService {
                     email,
                     profile.login()
             );
-        } catch (RestClientResponseException exception) {
-            if (exception.getStatusCode().is4xxClientError()) {
-                throw unauthorized();
-            }
-            throw unavailable();
-        } catch (RestClientException exception) {
-            throw unavailable();
-        }
     }
 
     private static ResponseStatusException unauthorized() {

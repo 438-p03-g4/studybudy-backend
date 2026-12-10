@@ -32,9 +32,18 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-onboarding-not-a-real-secret}
       FRONTEND_ORIGIN: http://localhost:8081
       FRONTEND_SUCCESS_URL: http://localhost:8081
+      OAUTH_ALLOWED_REDIRECT_URIS: ${OAUTH_ALLOWED_REDIRECT_URIS:-http://localhost:8081/auth,studybuddy://auth}
+      GROUP_JWT_ENABLED: ${GROUP_JWT_ENABLED:-false}
+      GROUP_JWT_PUBLIC_KEY_LOCATION: ${GROUP_JWT_PUBLIC_KEY_LOCATION:-file:/keys/public.pem}
+      GROUP_JWT_ISSUER: ${GROUP_JWT_ISSUER:-http://localhost:8080}
+      GROUP_JWT_AUDIENCE: ${GROUP_JWT_AUDIENCE:-studybuddy-api}
+      JWT_ISSUANCE_ENABLED: ${JWT_ISSUANCE_ENABLED:-false}
+      JWT_PRIVATE_KEY_LOCATION: ${JWT_PRIVATE_KEY_LOCATION:-file:/keys/private.pem}
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - ./.local-keys:/keys:ro
 
   tests:
     profiles: [test]

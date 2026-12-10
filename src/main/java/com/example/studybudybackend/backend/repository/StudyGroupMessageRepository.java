@@ -8,4 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface StudyGroupMessageRepository extends JpaRepository<StudyGroupMessage, Long> {
     @EntityGraph(attributePaths = "user")
     List<StudyGroupMessage> findAllByStudyGroup_IdOrderByCreatedAtAsc(Long studyGroupId);
+
+    void deleteAllByUser_Id(Long userId);
+
+    void deleteAllByStudyGroup_Id(Long studyGroupId);
 }
